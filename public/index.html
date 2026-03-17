@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Scoreboard</title>
+    <style>
+        body {
+            font-family: monospace;
+            padding: 16px;
+        }
+        table {
+            border-collapse: collapse;
+        }
+        th,
+        td {
+            border: 1px solid #000;
+            padding: 4px 8px;
+            text-align: center;
+        }
+        th:nth-child(2),
+        td:nth-child(2) {
+            text-align: left;
+        }
+        #meta {
+            margin-bottom: 8px;
+            font-size: 0.85em;
+        }
+    </style>
+</head>
+<body>
+<div id="meta">Loading…</div>
+<table id="table" style="display: none">
+    <thead>
+    <tr id="thead-row"></tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+</table>
+
+<script>
+  let refreshInterval = 30;
+  let timer = null;
+
+  function render(payload) {
+    refreshInterval = payload.refreshInterval;
+    const { data: users, result, problem: probs } = payload.scores;
+
+    const rows = users.map((user) => {
+      const sd = result.score[user.login] || {};
+      const scores = probs.map((p) => {
+        const v = sd[`raw_score_${p.id}`];
+        return v != null ? Number(v) : null;
+      });
+      return {
+        user,
+        scores,
+        total: scores.reduce((s, v) => s + (v || 0), 0),
+      };
+    });
+
+    rows.sort((a, b) =>
+      b.total !== a.total
+        ? b.total - a.total
+        : (a.user.full_name || a.user.login).localeCompare(
+          b.user.full_name || b.user.login,
+        ),
+    );
+
+    document.getElementById("thead-row").innerHTML =
+      "<th>#</th><th>Name</th>" +
+      probs.map((p) => `<th>${p.name}</th>`).join("") +
+      "<th>Total</th>";
+
+    const tbody = document.getElementById("tbody");
+    tbody.innerHTML = "";
+    let rank = 1;
+    rows.forEach((row, i) => {
+      if (i > 0 && rows[i - 1].total > row.total) rank = i + 1;
+      const tr = document.createElement("tr");
+      tr.innerHTML =
+        `<td>${rank}</td><td>${row.user.full_name || row.user.login}</td>` +
+        row.scores.map((s) => `<td>${s ?? "-"}</td>`).join("") +
+        `<td>${row.total}</td>`;
+      tbody.appendChild(tr);
+    });
+
+    document.getElementById("table").style.display = "";
+    const t = payload.lastFetchTime
+      ? new Date(payload.lastFetchTime).toLocaleTimeString()
+      : "?";
+    document.getElementById("meta").textContent = `Updated: ${t} (refresh every ${refreshInterval} seconds)`;
+  }
+
+  async function fetchScores() {
+    try {
+      const res = await fetch("/api/scores");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      render(data);
+    } catch (e) {
+      document.getElementById("meta").textContent = `Error: ${e.message}`;
+    }
+    if (timer) clearInterval(timer);
+    timer = setInterval(fetchScores, refreshInterval * 1000);
+  }
+
+  fetchScores();
+</script>
+</body>
+</html>
