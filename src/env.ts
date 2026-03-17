@@ -12,7 +12,14 @@ export const env = createEnv({
       .string()
       .default("")
       .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean)),
-    USERS_USE: z.enum(["all", "enabled"]).default("enabled"),
+    USERS_USE: z.string(),
+    USERS_GROUP_IDS: z.string().default(""),
+    USERS_ONLY_USERS: z.coerce.boolean().default(false),
+    SUB_RANGE_USE: z.string().default("sub_time"),
+    SUB_RANGE_FROM_ID: z.string().default(""),
+    SUB_RANGE_TO_ID: z.string().default(""),
+    SUB_RANGE_FROM_TIME: z.string().default("01/Jan/2000 00:00"),
+    SUB_RANGE_TO_TIME: z.string().default("31/Dec/2099 23:59"),
     PORT: z.coerce.number().int().positive().default(3001),
   },
   runtimeEnv: process.env,

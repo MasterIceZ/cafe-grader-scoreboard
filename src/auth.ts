@@ -48,6 +48,7 @@ export async function fetchScores(): Promise<unknown> {
     authenticity_token: token,
     "probs[use]": env.PROBS_USE,
     "users[use]": env.USERS_USE,
+    "sub_range[use]": env.SUB_RANGE_USE,
   });
 
   if (env.PROBS_USE === "ids") {
@@ -55,8 +56,18 @@ export async function fetchScores(): Promise<unknown> {
     env.PROBS_IDS.forEach((id) => params.append("probs[ids][]", id));
   }
 
-  params.append("sub_range[from_time]", "2000-01-01 00:00:00");
-  params.append("sub_range[to_time]", "2099-12-31 23:59:59");
+  if (env.USERS_GROUP_IDS) {
+    params.append("users[group_ids]", env.USERS_GROUP_IDS);
+  }
+
+  if (env.USERS_ONLY_USERS) {
+    params.append("users[only_users]", "true");
+  }
+
+  if (env.SUB_RANGE_FROM_ID) params.append("sub_range[from_id]", env.SUB_RANGE_FROM_ID);
+  if (env.SUB_RANGE_TO_ID) params.append("sub_range[to_id]", env.SUB_RANGE_TO_ID);
+  params.append("sub_range[from_time]", env.SUB_RANGE_FROM_TIME);
+  params.append("sub_range[to_time]", env.SUB_RANGE_TO_TIME);
 
   const res = await client.post<unknown>(`${BASE_URL}/report/max_score_query`, params, {
     headers: {
