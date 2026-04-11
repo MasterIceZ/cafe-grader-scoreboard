@@ -1,5 +1,7 @@
 FROM node:22-alpine AS base
-RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
+RUN npm install -g corepack@latest && \
+    corepack enable && \
+    corepack prepare pnpm@10.20.0 --activate
 
 FROM base AS deps
 WORKDIR /app
