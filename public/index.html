@@ -103,13 +103,12 @@
         return rank;
       }
 
-      function finalScore(score, allScores, problemId) {
+      function finalScore(score, allScores, problemId, totalUsers) {
         if(score == null) return 0;
         const baseline = SCORE_BASELINE[problemId];
         if(baseline == null) return score
         const score1 = (score > baseline ? Math.pow(baseline / score, 1) : 1) * 80;
-        const score2 = (allScores.length > 1 ? (allScores.length - getRank(score, allScores, problemId)) / (allScores.length - 1) : 1) * 30;
-        console.log(`Calculating final score for problem ${problemId}: raw score = ${score}, baseline = ${baseline}, score1 = ${score1.toFixed(2)}, score2 = ${score2.toFixed(2)}`);
+        const score2 = (totalUsers - getRank(score, allScores, problemId)) / (totalUsers - 1) * 30;
         return score1 + score2;
       }
 
@@ -157,14 +156,14 @@
           return rawScore ? realScoreFromRaw(rawScore) : null;
         }).filter(score => score && score > 0));
 
-        console.log("All scores for overall ranking", allScores);
+        const totalUsers = users.length;
 
         const rows = users
           .map((user) => {
             const scoreData = scoreByLogin[user.login] || {};
             const rawScores = probs.map((problem) => scoreForProblem(scoreData, problem.id));
             const realScores = rawScores.map(score => score ? realScoreFromRaw(score) : null);
-            const finalScores = realScores.map((score, index) => score ? finalScore(score, allScores[index], probs[index].id) : 0);
+            const finalScores = realScores.map((score, index) => score ? finalScore(score, allScores[index], probs[index].id, totalUsers) : 0);
             const totalFinal = finalScores.reduce((sum, value) => sum + value, 0);
             return {
               user,
@@ -231,8 +230,7 @@
           .filter((row) => row.score && row.score > 0);
         
         const allScores = rows.map(row => row.realScore);
-
-        console.log("All scores for problem", problem.id, allScores);
+        const totalUsers = users.length;
 
         rows.sort((a, b) => {
           const aIsZero = a.realScore === 0;
@@ -275,7 +273,7 @@
           const score = row.realScore;
           appendCell(tr, String(rank));
           appendCell(tr, displayName(row.user));
-          appendCell(tr, score ? finalScore(score, allScores, problem.id).toFixed(2) + ` (${score} moves)` : "");
+          appendCell(tr, score ? finalScore(score, allScores, problem.id, totalUsers).toFixed(2) + ` (${score} moves)` : "");
           tbody.appendChild(tr);
         });
 
