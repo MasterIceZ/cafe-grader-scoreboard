@@ -107,7 +107,7 @@
         if(score == null) return 0;
         const baseline = SCORE_BASELINE[problemId];
         if(baseline == null) return score
-        const score1 = (score > baseline ? Math.pow(baseline / score, 1) : 1) * 80;
+        const score1 = (score > baseline ? Math.pow(baseline / score, 5) : 1) * 80;
         const score2 = (allScores.length > 1 ? (allScores.length - getRank(score, allScores, problemId)) / (allScores.length - 1) : 1) * 30;
         console.log(`Calculating final score for problem ${problemId}: raw score = ${score}, baseline = ${baseline}, score1 = ${score1.toFixed(2)}, score2 = ${score2.toFixed(2)}`);
         return score1 + score2;
