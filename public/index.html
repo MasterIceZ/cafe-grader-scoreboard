@@ -232,8 +232,6 @@
         const allScores = rows.map(row => row.realScore);
         const totalUsers = users.length;
 
-        console.log(totalUsers, "total users");
-
         rows.sort((a, b) => {
           const aIsZero = a.realScore === 0;
           const bIsZero = b.realScore === 0;
