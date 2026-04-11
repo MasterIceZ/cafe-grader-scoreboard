@@ -76,7 +76,7 @@
       }
 
       function negativeScoreText(value) {
-        if (value == null) return "-";
+        if (value == null) return "";
         const negated = -Number(value);
         return Object.is(negated, -0) ? "0" : String(negated);
       }
@@ -119,17 +119,19 @@
       }
 
       function renderOverall(users, scoreByLogin, probs) {
-        const rows = users.map((user) => {
-          const scoreData = scoreByLogin[user.login] || {};
-          const scores = probs.map((problem) =>
-            scoreForProblem(scoreData, problem.id),
-          );
-          return {
-            user,
-            scores,
-            total: scores.reduce((sum, value) => sum + (value || 0), 0),
-          };
-        });
+        const rows = users
+          .map((user) => {
+            const scoreData = scoreByLogin[user.login] || {};
+            const scores = probs.map((problem) =>
+              scoreForProblem(scoreData, problem.id),
+            );
+            return {
+              user,
+              scores,
+              total: scores.reduce((sum, value) => sum + (value || 0), 0),
+            };
+          })
+          .filter((row) => row.scores.some((score) => score != null));
 
         rows.sort((a, b) =>
           a.total === 0 && b.total !== 0
@@ -156,14 +158,19 @@
             const previous = rows[index - 1];
             const previousIsZero = previous.total === 0;
             const currentIsZero = row.total === 0;
-            if (previousIsZero !== currentIsZero || previous.total !== row.total) {
+            if (
+              previousIsZero !== currentIsZero ||
+              previous.total !== row.total
+            ) {
               rank = index + 1;
             }
           }
           const tr = document.createElement("tr");
           appendCell(tr, String(rank));
           appendCell(tr, displayName(row.user));
-          row.scores.forEach((score) => appendCell(tr, negativeScoreText(score)));
+          row.scores.forEach((score) =>
+            appendCell(tr, negativeScoreText(score)),
+          );
           appendCell(tr, negativeScoreText(row.total));
           tbody.appendChild(tr);
         });
@@ -172,23 +179,23 @@
       }
 
       function renderSingleProblem(users, scoreByLogin, problem) {
-        const rows = users.map((user) => {
-          const scoreData = scoreByLogin[user.login] || {};
-          return {
-            user,
-            score: scoreForProblem(scoreData, problem.id),
-          };
-        });
+        const rows = users
+          .map((user) => {
+            const scoreData = scoreByLogin[user.login] || {};
+            return {
+              user,
+              score: scoreForProblem(scoreData, problem.id),
+            };
+          })
+          .filter((row) => row.score != null);
 
         rows.sort((a, b) => {
           const aIsZero = a.score === 0;
           const bIsZero = b.score === 0;
           if (aIsZero !== bIsZero) return aIsZero ? 1 : -1;
 
-          const aScore =
-            a.score == null ? Number.NEGATIVE_INFINITY : a.score;
-          const bScore =
-            b.score == null ? Number.NEGATIVE_INFINITY : b.score;
+          const aScore = a.score == null ? Number.NEGATIVE_INFINITY : a.score;
+          const bScore = b.score == null ? Number.NEGATIVE_INFINITY : b.score;
           return bScore !== aScore
             ? bScore - aScore
             : displayName(a.user).localeCompare(displayName(b.user));
