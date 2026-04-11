@@ -1,109 +1,264 @@
 <!doctype html>
 <html lang="en">
-<head>
+  <head>
     <meta charset="UTF-8" />
     <title>Scoreboard</title>
     <style>
-        body {
-            font-family: monospace;
-            padding: 16px;
-        }
-        table {
-            border-collapse: collapse;
-        }
-        th,
-        td {
-            border: 1px solid #000;
-            padding: 4px 8px;
-            text-align: center;
-        }
-        th:nth-child(2),
-        td:nth-child(2) {
-            text-align: left;
-        }
-        #meta {
-            margin-bottom: 8px;
-            font-size: 0.85em;
-        }
+      body {
+        font-family: monospace;
+        padding: 16px;
+      }
+      #title {
+        margin: 0 0 8px;
+      }
+      #pages {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      #pages a {
+        border: 1px solid #000;
+        padding: 2px 8px;
+        text-decoration: none;
+        color: #000;
+      }
+      #pages a.active {
+        background: #000;
+        color: #fff;
+      }
+      table {
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        border: 1px solid #000;
+        padding: 4px 8px;
+        text-align: center;
+      }
+      th:nth-child(2),
+      td:nth-child(2) {
+        text-align: left;
+      }
+      #meta {
+        margin-bottom: 8px;
+        font-size: 0.85em;
+      }
     </style>
-</head>
-<body>
-<div id="meta">Loading…</div>
-<table id="table" style="display: none">
-    <thead>
-    <tr id="thead-row"></tr>
-    </thead>
-    <tbody id="tbody"></tbody>
-</table>
+  </head>
+  <body>
+    <h1 id="title">Scoreboard</h1>
+    <div id="pages"></div>
+    <div id="meta">Loading...</div>
+    <table id="table" style="display: none">
+      <thead>
+        <tr id="thead-row"></tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
 
-<script>
-  let refreshInterval = 30;
-  let timer = null;
+    <script>
+      let refreshInterval = 30;
+      let timer = null;
 
-  function render(payload) {
-    refreshInterval = payload.refreshInterval;
-    const { data: users, result, problem: probs } = payload.scores;
+      function currentProblemId() {
+        const match = window.location.pathname.match(/^\/problem\/([^/]+)\/?$/);
+        return match ? decodeURIComponent(match[1]) : null;
+      }
 
-    const rows = users.map((user) => {
-      const sd = result.score[user.login] || {};
-      const scores = probs.map((p) => {
-        const v = sd[`raw_score_${p.id}`];
-        return v != null ? Number(v) : null;
-      });
-      return {
-        user,
-        scores,
-        total: scores.reduce((s, v) => s + (v || 0), 0),
-      };
-    });
+      function displayName(user) {
+        return user.full_name || user.login;
+      }
 
-    rows.sort((a, b) =>
-      b.total !== a.total
-        ? b.total - a.total
-        : (a.user.full_name || a.user.login).localeCompare(
-          b.user.full_name || b.user.login,
-        ),
-    );
+      function scoreForProblem(scoreData, problemId) {
+        const value = scoreData[`raw_score_${problemId}`];
+        return value != null ? Number(value) : null;
+      }
 
-    document.getElementById("thead-row").innerHTML =
-      "<th>#</th><th>Name</th>" +
-      probs.map((p) => `<th>${p.name}</th>`).join("") +
-      "<th>Total</th>";
+      function negativeScoreText(value) {
+        if (value == null) return "-";
+        const negated = -Number(value);
+        return Object.is(negated, -0) ? "0" : String(negated);
+      }
 
-    const tbody = document.getElementById("tbody");
-    tbody.innerHTML = "";
-    let rank = 1;
-    rows.forEach((row, i) => {
-      if (i > 0 && rows[i - 1].total > row.total) rank = i + 1;
-      const tr = document.createElement("tr");
-      tr.innerHTML =
-        `<td>${rank}</td><td>${row.user.full_name || row.user.login}</td>` +
-        row.scores.map((s) => `<td>${s ?? "-"}</td>`).join("") +
-        `<td>${row.total}</td>`;
-      tbody.appendChild(tr);
-    });
+      function setHeaders(labels) {
+        const theadRow = document.getElementById("thead-row");
+        theadRow.innerHTML = "";
+        labels.forEach((label) => {
+          const th = document.createElement("th");
+          th.textContent = label;
+          theadRow.appendChild(th);
+        });
+      }
 
-    document.getElementById("table").style.display = "";
-    const t = payload.lastFetchTime
-      ? new Date(payload.lastFetchTime).toLocaleTimeString()
-      : "?";
-    document.getElementById("meta").textContent = `Updated: ${t} (refresh every ${refreshInterval} seconds)`;
-  }
+      function appendCell(tr, value) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.appendChild(td);
+      }
 
-  async function fetchScores() {
-    try {
-      const res = await fetch("/api/scores");
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      render(data);
-    } catch (e) {
-      document.getElementById("meta").textContent = `Error: ${e.message}`;
-    }
-    if (timer) clearInterval(timer);
-    timer = setInterval(fetchScores, refreshInterval * 1000);
-  }
+      function renderPageLinks(probs, selectedProblemId) {
+        const pages = document.getElementById("pages");
+        pages.innerHTML = "";
 
-  fetchScores();
-</script>
-</body>
+        const overallLink = document.createElement("a");
+        overallLink.href = "/";
+        overallLink.textContent = "Overall";
+        if (!selectedProblemId) overallLink.classList.add("active");
+        pages.appendChild(overallLink);
+
+        probs.forEach((problem) => {
+          const link = document.createElement("a");
+          link.href = `/problem/${encodeURIComponent(String(problem.id))}`;
+          link.textContent = problem.name;
+          if (String(problem.id) === selectedProblemId) {
+            link.classList.add("active");
+          }
+          pages.appendChild(link);
+        });
+      }
+
+      function renderOverall(users, scoreByLogin, probs) {
+        const rows = users.map((user) => {
+          const scoreData = scoreByLogin[user.login] || {};
+          const scores = probs.map((problem) =>
+            scoreForProblem(scoreData, problem.id),
+          );
+          return {
+            user,
+            scores,
+            total: scores.reduce((sum, value) => sum + (value || 0), 0),
+          };
+        });
+
+        rows.sort((a, b) =>
+          b.total !== a.total
+            ? b.total - a.total
+            : displayName(a.user).localeCompare(displayName(b.user)),
+        );
+
+        setHeaders([
+          "#",
+          "Name",
+          ...probs.map((problem) => problem.name),
+          "Total",
+        ]);
+
+        const tbody = document.getElementById("tbody");
+        tbody.innerHTML = "";
+        let rank = 1;
+        rows.forEach((row, index) => {
+          if (index > 0 && rows[index - 1].total > row.total) rank = index + 1;
+          const tr = document.createElement("tr");
+          appendCell(tr, String(rank));
+          appendCell(tr, displayName(row.user));
+          row.scores.forEach((score) => appendCell(tr, negativeScoreText(score)));
+          appendCell(tr, negativeScoreText(row.total));
+          tbody.appendChild(tr);
+        });
+
+        document.getElementById("table").style.display = "";
+      }
+
+      function renderSingleProblem(users, scoreByLogin, problem) {
+        const rows = users.map((user) => {
+          const scoreData = scoreByLogin[user.login] || {};
+          return {
+            user,
+            score: scoreForProblem(scoreData, problem.id),
+          };
+        });
+
+        rows.sort((a, b) => {
+          const aScore = a.score == null ? -1 : a.score;
+          const bScore = b.score == null ? -1 : b.score;
+          return bScore !== aScore
+            ? bScore - aScore
+            : displayName(a.user).localeCompare(displayName(b.user));
+        });
+
+        setHeaders(["#", "Name", "Score"]);
+
+        const tbody = document.getElementById("tbody");
+        tbody.innerHTML = "";
+        let rank = 1;
+        rows.forEach((row, index) => {
+          const current = row.score == null ? -1 : row.score;
+          const previous =
+            index > 0
+              ? rows[index - 1].score == null
+                ? -1
+                : rows[index - 1].score
+              : current;
+          if (index > 0 && previous > current) rank = index + 1;
+          const tr = document.createElement("tr");
+          appendCell(tr, String(rank));
+          appendCell(tr, displayName(row.user));
+          appendCell(tr, negativeScoreText(row.score));
+          tbody.appendChild(tr);
+        });
+
+        document.getElementById("table").style.display = "";
+      }
+
+      function setMeta(payload, label) {
+        const time = payload.lastFetchTime
+          ? new Date(payload.lastFetchTime).toLocaleTimeString()
+          : "?";
+        document.getElementById("meta").textContent =
+          `Updated: ${time} | ${label} (refresh every ${refreshInterval} seconds)`;
+      }
+
+      function render(payload) {
+        refreshInterval = payload.refreshInterval;
+        const scores = payload.scores || {};
+        const users = Array.isArray(scores.data) ? scores.data : [];
+        const probs = Array.isArray(scores.problem) ? scores.problem : [];
+        const scoreByLogin = (scores.result && scores.result.score) || {};
+
+        const selectedProblemId = currentProblemId();
+        renderPageLinks(probs, selectedProblemId);
+
+        if (selectedProblemId) {
+          const selectedProblem = probs.find(
+            (problem) => String(problem.id) === selectedProblemId,
+          );
+          if (!selectedProblem) {
+            document.title = "Problem Not Found";
+            document.getElementById("title").textContent = "Problem Not Found";
+            document.getElementById("table").style.display = "none";
+            setMeta(payload, `Unknown problem id: ${selectedProblemId}`);
+            return;
+          }
+
+          document.title = `${selectedProblem.name} Scoreboard`;
+          document.getElementById("title").textContent =
+            `Scoreboard: ${selectedProblem.name}`;
+          renderSingleProblem(users, scoreByLogin, selectedProblem);
+          setMeta(payload, `${selectedProblem.name} scoreboard`);
+          return;
+        }
+
+        document.title = "Scoreboard";
+        document.getElementById("title").textContent = "Overall Scoreboard";
+        renderOverall(users, scoreByLogin, probs);
+        setMeta(payload, "Overall scoreboard");
+      }
+
+      async function fetchScores() {
+        try {
+          const res = await fetch("/api/scores");
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          render(data);
+        } catch (e) {
+          document.getElementById("meta").textContent = `Error: ${e.message}`;
+        }
+        if (timer) clearInterval(timer);
+        timer = setInterval(fetchScores, refreshInterval * 1000);
+      }
+
+      fetchScores();
+    </script>
+  </body>
 </html>

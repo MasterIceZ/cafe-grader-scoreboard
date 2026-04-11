@@ -8,6 +8,7 @@ import { fetchScores, invalidateSession } from "./auth.js";
 const app: Express = express();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const publicDir = join(__dirname, "..", "public");
 
 let cachedScores: unknown = null;
 let lastFetchTime: Date | null = null;
@@ -49,7 +50,11 @@ app.post("/api/refresh", (_req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
-app.use(express.static(join(__dirname, "..", "public")));
+app.get("/problem/:problemId", (_req: Request, res: Response) => {
+  res.sendFile(join(publicDir, "index.html"));
+});
+
+app.use(express.static(publicDir));
 
 app.listen(env.PORT, () => {
   console.log(`Scoreboard at http://localhost:${env.PORT}`);
