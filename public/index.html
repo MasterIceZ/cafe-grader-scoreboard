@@ -60,6 +60,7 @@
     <script>
       let refreshInterval = 30;
       let timer = null;
+      const SCORE_BASE = 99999999;
 
       function currentProblemId() {
         const match = window.location.pathname.match(/^\/problem\/([^/]+)\/?$/);
@@ -75,10 +76,14 @@
         return value != null ? Number(value) : null;
       }
 
-      function negativeScoreText(value) {
+      function realScoreFromRaw(value) {
+        return SCORE_BASE - Number(value);
+      }
+
+      function realScoreText(value) {
         if (value == null) return "";
-        const negated = -Number(value);
-        return Object.is(negated, -0) ? "0" : String(negated);
+        const real = realScoreFromRaw(value);
+        return Object.is(real, -0) ? "0" : String(real);
       }
 
       function setHeaders(labels) {
@@ -122,24 +127,34 @@
         const rows = users
           .map((user) => {
             const scoreData = scoreByLogin[user.login] || {};
-            const scores = probs.map((problem) =>
+            const rawScores = probs.map((problem) =>
               scoreForProblem(scoreData, problem.id),
+            );
+            const totalRaw = rawScores.reduce(
+              (sum, value) => sum + (value || 0),
+              0,
+            );
+            const totalReal = rawScores.reduce(
+              (sum, value) =>
+                sum + (value == null ? 0 : realScoreFromRaw(value)),
+              0,
             );
             return {
               user,
-              scores,
-              total: scores.reduce((sum, value) => sum + (value || 0), 0),
+              rawScores,
+              totalRaw,
+              totalReal,
             };
           })
-          .filter((row) => row.scores.some((score) => score != null));
+          .filter((row) => row.rawScores.some((score) => score != null));
 
         rows.sort((a, b) =>
-          a.total === 0 && b.total !== 0
+          a.totalReal === 0 && b.totalReal !== 0
             ? 1
-            : b.total === 0 && a.total !== 0
+            : b.totalReal === 0 && a.totalReal !== 0
               ? -1
-              : b.total !== a.total
-                ? b.total - a.total
+              : a.totalReal !== b.totalReal
+                ? a.totalReal - b.totalReal
                 : displayName(a.user).localeCompare(displayName(b.user)),
         );
 
@@ -156,11 +171,11 @@
         rows.forEach((row, index) => {
           if (index > 0) {
             const previous = rows[index - 1];
-            const previousIsZero = previous.total === 0;
-            const currentIsZero = row.total === 0;
+            const previousIsZero = previous.totalReal === 0;
+            const currentIsZero = row.totalReal === 0;
             if (
               previousIsZero !== currentIsZero ||
-              previous.total !== row.total
+              previous.totalReal !== row.totalReal
             ) {
               rank = index + 1;
             }
@@ -168,10 +183,10 @@
           const tr = document.createElement("tr");
           appendCell(tr, String(rank));
           appendCell(tr, displayName(row.user));
-          row.scores.forEach((score) =>
-            appendCell(tr, negativeScoreText(score)),
+          row.rawScores.forEach((score) =>
+            appendCell(tr, realScoreText(score)),
           );
-          appendCell(tr, negativeScoreText(row.total));
+          appendCell(tr, String(row.totalReal));
           tbody.appendChild(tr);
         });
 
@@ -182,22 +197,26 @@
         const rows = users
           .map((user) => {
             const scoreData = scoreByLogin[user.login] || {};
+            const rawScore = scoreForProblem(scoreData, problem.id);
             return {
               user,
-              score: scoreForProblem(scoreData, problem.id),
+              score: rawScore,
+              realScore: rawScore == null ? null : realScoreFromRaw(rawScore),
             };
           })
           .filter((row) => row.score != null);
 
         rows.sort((a, b) => {
-          const aIsZero = a.score === 0;
-          const bIsZero = b.score === 0;
+          const aIsZero = a.realScore === 0;
+          const bIsZero = b.realScore === 0;
           if (aIsZero !== bIsZero) return aIsZero ? 1 : -1;
 
-          const aScore = a.score == null ? Number.NEGATIVE_INFINITY : a.score;
-          const bScore = b.score == null ? Number.NEGATIVE_INFINITY : b.score;
-          return bScore !== aScore
-            ? bScore - aScore
+          const aScore =
+            a.realScore == null ? Number.POSITIVE_INFINITY : a.realScore;
+          const bScore =
+            b.realScore == null ? Number.POSITIVE_INFINITY : b.realScore;
+          return aScore !== bScore
+            ? aScore - bScore
             : displayName(a.user).localeCompare(displayName(b.user));
         });
 
@@ -209,14 +228,14 @@
         rows.forEach((row, index) => {
           if (index > 0) {
             const previousRow = rows[index - 1];
-            const previousIsZero = previousRow.score === 0;
-            const currentIsZero = row.score === 0;
+            const previousIsZero = previousRow.realScore === 0;
+            const currentIsZero = row.realScore === 0;
             const previousScore =
-              previousRow.score == null
-                ? Number.NEGATIVE_INFINITY
-                : previousRow.score;
+              previousRow.realScore == null
+                ? Number.POSITIVE_INFINITY
+                : previousRow.realScore;
             const currentScore =
-              row.score == null ? Number.NEGATIVE_INFINITY : row.score;
+              row.realScore == null ? Number.POSITIVE_INFINITY : row.realScore;
             if (
               previousIsZero !== currentIsZero ||
               previousScore !== currentScore
@@ -227,7 +246,7 @@
           const tr = document.createElement("tr");
           appendCell(tr, String(rank));
           appendCell(tr, displayName(row.user));
-          appendCell(tr, negativeScoreText(row.score));
+          appendCell(tr, realScoreText(row.score));
           tbody.appendChild(tr);
         });
 
