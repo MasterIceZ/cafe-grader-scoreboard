@@ -132,9 +132,13 @@
         });
 
         rows.sort((a, b) =>
-          b.total !== a.total
-            ? b.total - a.total
-            : displayName(a.user).localeCompare(displayName(b.user)),
+          a.total === 0 && b.total !== 0
+            ? 1
+            : b.total === 0 && a.total !== 0
+              ? -1
+              : b.total !== a.total
+                ? b.total - a.total
+                : displayName(a.user).localeCompare(displayName(b.user)),
         );
 
         setHeaders([
@@ -148,7 +152,14 @@
         tbody.innerHTML = "";
         let rank = 1;
         rows.forEach((row, index) => {
-          if (index > 0 && rows[index - 1].total > row.total) rank = index + 1;
+          if (index > 0) {
+            const previous = rows[index - 1];
+            const previousIsZero = previous.total === 0;
+            const currentIsZero = row.total === 0;
+            if (previousIsZero !== currentIsZero || previous.total !== row.total) {
+              rank = index + 1;
+            }
+          }
           const tr = document.createElement("tr");
           appendCell(tr, String(rank));
           appendCell(tr, displayName(row.user));
@@ -170,8 +181,14 @@
         });
 
         rows.sort((a, b) => {
-          const aScore = a.score == null ? -1 : a.score;
-          const bScore = b.score == null ? -1 : b.score;
+          const aIsZero = a.score === 0;
+          const bIsZero = b.score === 0;
+          if (aIsZero !== bIsZero) return aIsZero ? 1 : -1;
+
+          const aScore =
+            a.score == null ? Number.NEGATIVE_INFINITY : a.score;
+          const bScore =
+            b.score == null ? Number.NEGATIVE_INFINITY : b.score;
           return bScore !== aScore
             ? bScore - aScore
             : displayName(a.user).localeCompare(displayName(b.user));
@@ -183,14 +200,23 @@
         tbody.innerHTML = "";
         let rank = 1;
         rows.forEach((row, index) => {
-          const current = row.score == null ? -1 : row.score;
-          const previous =
-            index > 0
-              ? rows[index - 1].score == null
-                ? -1
-                : rows[index - 1].score
-              : current;
-          if (index > 0 && previous > current) rank = index + 1;
+          if (index > 0) {
+            const previousRow = rows[index - 1];
+            const previousIsZero = previousRow.score === 0;
+            const currentIsZero = row.score === 0;
+            const previousScore =
+              previousRow.score == null
+                ? Number.NEGATIVE_INFINITY
+                : previousRow.score;
+            const currentScore =
+              row.score == null ? Number.NEGATIVE_INFINITY : row.score;
+            if (
+              previousIsZero !== currentIsZero ||
+              previousScore !== currentScore
+            ) {
+              rank = index + 1;
+            }
+          }
           const tr = document.createElement("tr");
           appendCell(tr, String(rank));
           appendCell(tr, displayName(row.user));
