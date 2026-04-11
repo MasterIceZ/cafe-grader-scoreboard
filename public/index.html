@@ -61,6 +61,14 @@
       let refreshInterval = 30;
       let timer = null;
       const SCORE_BASE = 99999999;
+      const SCORE_BASELINE = {
+        649: 83,
+        650: 4894,
+        651: 27129,
+        652: 72376,
+        653: 298768,
+        654: 601247
+      };
 
       function currentProblemId() {
         const match = window.location.pathname.match(/^\/problem\/([^/]+)\/?$/);
@@ -73,10 +81,11 @@
 
       function scoreForProblem(scoreData, problemId) {
         const value = scoreData[`raw_score_${problemId}`];
-        return value != null ? Number(value) : null;
+        return value ? Number(value) : null;
       }
 
       function realScoreFromRaw(value) {
+        if(value == null) return null;
         return SCORE_BASE - Number(value);
       }
 
@@ -84,6 +93,24 @@
         if (value == null) return "";
         const real = realScoreFromRaw(value);
         return Object.is(real, -0) ? "0" : String(real);
+      }
+
+      function getRank(score, allScores, problemId) {
+        let rank = 1;
+        for (const s of allScores) {
+          if (s < score) rank++;
+        }
+        return rank;
+      }
+
+      function finalScore(score, allScores, problemId) {
+        if(score == null) return 0;
+        const baseline = SCORE_BASELINE[problemId];
+        if(baseline == null) return score
+        const score1 = (score > baseline ? Math.pow(baseline / score, 5) : 1) * 80;
+        const score2 = (allScores.length > 1 ? (allScores.length - getRank(score, allScores, problemId)) / (allScores.length - 1) : 1) * 30;
+        console.log(`Calculating final score for problem ${problemId}: raw score = ${score}, baseline = ${baseline}, score1 = ${score1.toFixed(2)}, score2 = ${score2.toFixed(2)}`);
+        return score1 + score2;
       }
 
       function setHeaders(labels) {
@@ -124,44 +151,41 @@
       }
 
       function renderOverall(users, scoreByLogin, probs) {
+        const allScores = probs.map(problem => users.map(user => {
+          const scoreData = scoreByLogin[user.login] || {};
+          const rawScore = scoreForProblem(scoreData, problem.id);
+          return rawScore ? realScoreFromRaw(rawScore) : null;
+        }).filter(score => score && score > 0));
+
+        console.log("All scores for overall ranking", allScores);
+
         const rows = users
           .map((user) => {
             const scoreData = scoreByLogin[user.login] || {};
-            const rawScores = probs.map((problem) =>
-              scoreForProblem(scoreData, problem.id),
-            );
-            const totalRaw = rawScores.reduce(
-              (sum, value) => sum + (value || 0),
-              0,
-            );
-            const totalReal = rawScores.reduce(
-              (sum, value) =>
-                sum + (value == null ? 0 : realScoreFromRaw(value)),
-              0,
-            );
+            const rawScores = probs.map((problem) => scoreForProblem(scoreData, problem.id));
+            const realScores = rawScores.map(score => score ? realScoreFromRaw(score) : null);
+            const finalScores = realScores.map((score, index) => score ? finalScore(score, allScores[index], probs[index].id) : 0);
+            const totalFinal = finalScores.reduce((sum, value) => sum + value, 0);
             return {
               user,
               rawScores,
-              totalRaw,
-              totalReal,
+              realScores,
+              finalScores,
+              totalFinal,
             };
           })
-          .filter((row) => row.rawScores.some((score) => score != null));
+          .filter((row) => row.rawScores.some((score) => score && score > 0));
 
         rows.sort((a, b) =>
-          a.totalReal === 0 && b.totalReal !== 0
-            ? 1
-            : b.totalReal === 0 && a.totalReal !== 0
-              ? -1
-              : a.totalReal !== b.totalReal
-                ? a.totalReal - b.totalReal
-                : displayName(a.user).localeCompare(displayName(b.user)),
+          a.totalFinal !== b.totalFinal
+            ? b.totalFinal - a.totalFinal
+            : displayName(a.user).localeCompare(displayName(b.user)),
         );
 
         setHeaders([
           "#",
-          "Name",
-          ...probs.map((problem) => problem.name),
+          "Name (baseline)",
+          ...probs.map((problem) => `${problem.name} (${SCORE_BASELINE[problem.id]})`),
           "Total",
         ]);
 
@@ -175,7 +199,7 @@
             const currentIsZero = row.totalReal === 0;
             if (
               previousIsZero !== currentIsZero ||
-              previous.totalReal !== row.totalReal
+              previous.totalFinal !== row.totalFinal
             ) {
               rank = index + 1;
             }
@@ -183,10 +207,10 @@
           const tr = document.createElement("tr");
           appendCell(tr, String(rank));
           appendCell(tr, displayName(row.user));
-          row.rawScores.forEach((score) =>
-            appendCell(tr, realScoreText(score)),
-          );
-          appendCell(tr, String(row.totalReal));
+          row.realScores.forEach((score, index) => {
+            appendCell(tr, score ? row.finalScores[index].toFixed(2) + ` (${score} moves)` : "");
+          });
+          appendCell(tr, row.totalFinal.toFixed(2));
           tbody.appendChild(tr);
         });
 
@@ -204,7 +228,11 @@
               realScore: rawScore == null ? null : realScoreFromRaw(rawScore),
             };
           })
-          .filter((row) => row.score != null);
+          .filter((row) => row.score && row.score > 0);
+        
+        const allScores = rows.map(row => row.realScore);
+
+        console.log("All scores for problem", problem.id, allScores);
 
         rows.sort((a, b) => {
           const aIsZero = a.realScore === 0;
@@ -244,9 +272,10 @@
             }
           }
           const tr = document.createElement("tr");
+          const score = row.realScore;
           appendCell(tr, String(rank));
           appendCell(tr, displayName(row.user));
-          appendCell(tr, realScoreText(row.score));
+          appendCell(tr, score ? finalScore(score, allScores, problem.id).toFixed(2) + ` (${score} moves)` : "");
           tbody.appendChild(tr);
         });
 
@@ -285,7 +314,7 @@
 
           document.title = `${selectedProblem.name} Scoreboard`;
           document.getElementById("title").textContent =
-            `Scoreboard: ${selectedProblem.name}`;
+            `Scoreboard: ${selectedProblem.name} (baseline: ${SCORE_BASELINE[selectedProblem.id]})`;
           renderSingleProblem(users, scoreByLogin, selectedProblem);
           setMeta(payload, `${selectedProblem.name} scoreboard`);
           return;
